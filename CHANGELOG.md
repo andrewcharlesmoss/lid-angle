@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v1.0.9 — 2026-11-29
+
 ### Changed
 
 - Verify release tests, tag, changelog, runtime About metadata and packaged ZIP

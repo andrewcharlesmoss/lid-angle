@@ -20,7 +20,7 @@ def validate_release(metadata, tag, changelog):
         raise ValueError("Build number must be a positive integer")
     if tag != f"v{version}":
         raise ValueError(f"Release tag {tag!r} does not match version {version}")
-    releases = re.findall(r"^## (\d+\.\d+\.\d+) — \d{4}-\d{2}-\d{2}$", changelog, re.MULTILINE)
+    releases = re.findall(r"^## v?(\d+\.\d+\.\d+) — \d{4}-\d{2}-\d{2}$", changelog, re.MULTILINE)
     if not releases or releases[0] != version:
         raise ValueError("Latest released changelog entry does not match the project version")
     if metadata.get("LSMinimumSystemVersion") != "14.0":

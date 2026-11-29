@@ -19,7 +19,7 @@ class ReleaseVerificationTests(unittest.TestCase):
             self.metadata = plistlib.load(stream)
         self.version = self.metadata["CFBundleShortVersionString"]
         self.tag = "v" + self.version
-        self.changelog = f"## Unreleased\n\n## {self.version} — 2026-08-31\n"
+        self.changelog = f"## Unreleased\n\n## v{self.version} — 2026-08-31\n"
 
     def test_matching_source_passes(self):
         release.validate_release(self.metadata, self.tag, self.changelog)
