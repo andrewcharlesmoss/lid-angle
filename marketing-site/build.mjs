@@ -1,29 +1,22 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 
 const sourceUrl = new URL("./index.html", import.meta.url);
+const iconUrl = new URL("./favicon.png", import.meta.url);
 const screenshotUrl = new URL("./screenshot.png", import.meta.url);
 const ogImageUrl = new URL("./og-image.png", import.meta.url);
-const [sourceHtml, screenshot, ogImage] = await Promise.all([
+const [sourceHtml, icon, screenshot, ogImage] = await Promise.all([
   readFile(sourceUrl, "utf8"),
+  readFile(iconUrl),
   readFile(screenshotUrl),
   readFile(ogImageUrl)
 ]);
-const iconMatch = sourceHtml.match(/<img[^>]+src="(data:image\/png;base64,[^"]+)"/);
-if (!iconMatch) throw new Error("Embedded app icon not found");
 const html = sourceHtml.replaceAll(
-  'href="favicon.png"',
-  `href="${iconMatch[1]}"`
-).replace(
-  'const appIcon = "favicon.png"',
-  `const appIcon = "${iconMatch[1]}"`
-).replace(
-  'src="footer-icon.png"',
-  `src="${iconMatch[1]}"`
+  /(href|src)="favicon\.png"/g,
+  `$1="data:image/png;base64,${icon.toString("base64")}"`
 ).replace(
   'src="screenshot.png"',
   `src="data:image/png;base64,${screenshot.toString("base64")}"`
 );
-const screenshotBase64 = screenshot.toString("base64");
 const ogImageBase64 = ogImage.toString("base64");
 const worker = `const page = ${JSON.stringify(html)};
 const ogImage = Uint8Array.from(atob(${JSON.stringify(ogImageBase64)}), (char) => char.charCodeAt(0));
