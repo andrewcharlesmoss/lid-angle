@@ -9,6 +9,8 @@
 
 ### Fixed
 
+- Show the current angle reference and sensor status immediately when enabling the menu bar display.
+
 - Use one version and identity source for local and release app bundles, with
   About values read from the actual bundle metadata.
 

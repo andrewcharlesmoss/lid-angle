@@ -3,7 +3,14 @@ import AppKit
 final class LidAngleViewController: NSViewController {
     private let reader = LidAngleReader()
     private let content = LidAngleView(frame: .zero)
-    private var statusItem: NSStatusItem?
+    private var readout = LidAngleReadout.searching {
+        didSet {
+            content.angleLabel.stringValue = readout.angleText
+            content.statusLabel.stringValue = readout.statusText
+            updateMenuBarItem()
+        }
+    }
+    private(set) var statusItem: NSStatusItem?
     private var creakSound: NSSound?
     private var timer: Timer?
     private var angleStabiliser = AngleStabiliser()
@@ -65,12 +72,11 @@ final class LidAngleViewController: NSViewController {
     }
 
     @objc private func menuBarDisplayChanged() {
-        if content.menuBarCheckbox.state == .on {
-            createStatusItemIfNeeded()
+        if isMenuBarDisplayEnabled {
+            updateMenuBarItem()
         } else {
             removeStatusItem()
         }
-        updateMenuBarItem()
     }
 
     @objc private func creakSoundChanged() {
@@ -91,10 +97,8 @@ final class LidAngleViewController: NSViewController {
         case .success(let angle):
             if angle == 1 {
                 angleStabiliser.reset()
-                content.angleLabel.stringValue = "Docked"
-                content.statusLabel.stringValue = "The sensor reports docked mode."
                 content.visualiser.angle = 0
-                updateMenuBarItem(title: "Docked", tooltip: "The lid angle sensor reports docked mode.")
+                readout = .docked
                 return
             }
 
@@ -106,10 +110,8 @@ final class LidAngleViewController: NSViewController {
 
         case .failure(let error):
             angleStabiliser.reset()
-            content.angleLabel.stringValue = "--"
-            content.statusLabel.stringValue = error.userMessage
             content.visualiser.angle = 105
-            updateMenuBarItem(title: "--°", tooltip: error.userMessage)
+            readout = .unavailable(error.userMessage)
         }
     }
 
@@ -118,17 +120,7 @@ final class LidAngleViewController: NSViewController {
             return
         }
 
-        switch content.displayMode {
-        case .hinge:
-            content.angleLabel.stringValue = "\(sensorAngle)°"
-            content.statusLabel.stringValue = "0° is closed.\nLarger numbers mean the lid is more open."
-            updateMenuBarItem(title: "Closed \(sensorAngle)°", tooltip: "0 degrees is closed.")
-        case .fromFlat:
-            let fromFlat = max(0, 180 - sensorAngle)
-            content.angleLabel.stringValue = "\(fromFlat)°"
-            content.statusLabel.stringValue = "0° is fully open.\nLarger numbers mean the lid is closing."
-            updateMenuBarItem(title: "Open \(fromFlat)°", tooltip: "0 degrees is fully open.")
-        }
+        readout = content.displayMode.readout(for: sensorAngle)
     }
 
     private func loadCreakSoundIfNeeded() {
@@ -198,14 +190,14 @@ final class LidAngleViewController: NSViewController {
         self.statusItem = nil
     }
 
-    private func updateMenuBarItem(title: String? = nil, tooltip: String? = nil) {
-        guard content.menuBarCheckbox.state == .on else {
+    private func updateMenuBarItem() {
+        guard isMenuBarDisplayEnabled else {
             return
         }
 
         createStatusItemIfNeeded()
-        statusItem?.button?.title = title ?? content.angleLabel.stringValue
-        statusItem?.button?.toolTip = tooltip ?? content.statusLabel.stringValue
+        statusItem?.button?.title = readout.menuTitle
+        statusItem?.button?.toolTip = readout.menuTooltip
     }
 
     @objc private func showWindowFromMenuBar() {

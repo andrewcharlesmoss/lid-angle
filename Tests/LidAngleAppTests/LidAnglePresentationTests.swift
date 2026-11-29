@@ -4,6 +4,44 @@ import Testing
 
 @MainActor
 @Suite struct LidAnglePresentationTests {
+    @Test func enablingMenuBarShowsTheCurrentReadingBeforeAnotherPoll() throws {
+        _ = NSApplication.shared
+        let controller = LidAngleViewController()
+        let view = try #require(controller.view as? LidAngleView)
+        defer { controller.setMenuBarDisplayEnabled(false) }
+
+        controller.displayReading(.success(112))
+        view.menuBarCheckbox.performClick(nil)
+        let button = try #require(controller.statusItem?.button)
+        #expect(button.title == "Open 68°")
+        #expect(button.toolTip == "0 degrees is fully open.")
+
+        view.closedButton.performClick(nil)
+        #expect(button.title == "Closed 112°")
+        controller.setMenuBarDisplayEnabled(false)
+        #expect(controller.statusItem == nil)
+        controller.setMenuBarDisplayEnabled(true)
+        #expect(controller.statusItem?.button?.title == "Closed 112°")
+        #expect(controller.statusItem?.button?.toolTip == "0 degrees is closed.")
+    }
+
+    @Test func enablingMenuBarWhileDockedOrUnavailableShowsTheSensorStatus() {
+        _ = NSApplication.shared
+        let controller = LidAngleViewController()
+        defer { controller.setMenuBarDisplayEnabled(false) }
+
+        controller.displayReading(.success(1))
+        controller.setMenuBarDisplayEnabled(true)
+        #expect(controller.statusItem?.button?.title == "Docked")
+        #expect(controller.statusItem?.button?.toolTip == "The lid angle sensor reports docked mode.")
+
+        controller.setMenuBarDisplayEnabled(false)
+        controller.displayReading(.failure(.noSensor))
+        controller.setMenuBarDisplayEnabled(true)
+        #expect(controller.statusItem?.button?.title == "--°")
+        #expect(controller.statusItem?.button?.toolTip == LidAngleReadError.noSensor.userMessage)
+    }
+
     @Test func changingReferenceRedisplaysTheCurrentReadingWithoutMovingTheLid() throws {
         _ = NSApplication.shared
         let controller = LidAngleViewController()

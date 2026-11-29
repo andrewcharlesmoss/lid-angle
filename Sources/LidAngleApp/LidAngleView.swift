@@ -1,10 +1,5 @@
 import AppKit
 
-enum AngleDisplayMode: Int {
-    case fromFlat = 0
-    case hinge = 1
-}
-
 final class LidAngleView: NSView {
     private let titleLabel = NSTextField(labelWithString: "MacBook Lid Angle")
     private let referenceLabel = NSTextField(labelWithString: "0° Reference")
@@ -15,8 +10,8 @@ final class LidAngleView: NSView {
     let closedButton = NSButton(title: "Closed", target: nil, action: nil)
     let menuBarCheckbox = NSButton(checkboxWithTitle: "Menu Bar", target: nil, action: nil)
     let creakCheckbox = NSButton(checkboxWithTitle: "Sound", target: nil, action: nil)
-    let angleLabel = NSTextField(labelWithString: "--")
-    let statusLabel = NSTextField(labelWithString: "Looking for the lid angle sensor...")
+    let angleLabel = NSTextField(labelWithString: LidAngleReadout.searching.angleText)
+    let statusLabel = NSTextField(labelWithString: LidAngleReadout.searching.statusText)
     let visualiser = LidVisualiserView()
 
     private var titleTopConstraint: NSLayoutConstraint!
