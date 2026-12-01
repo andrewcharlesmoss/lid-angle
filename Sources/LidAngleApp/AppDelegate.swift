@@ -5,6 +5,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private var window: NSWindow!
     private var controller: LidAngleViewController!
     private var menuBarDisplayMenuItem: NSMenuItem!
+    private let alwaysOnTopMenuItem = NSMenuItem(title: "Always on Top", action: #selector(toggleAlwaysOnTop), keyEquivalent: "y")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
@@ -22,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         window.maxSize = NSSize(width: 560, height: 430)
         window.contentViewController = controller
         window.delegate = self
+        applyAlwaysOnTop()
         window.centreOnMainScreen()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -71,7 +73,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         appMenu.addItem(NSMenuItem(title: "Quit Lid Angle", action: #selector(quitFromAppMenu), keyEquivalent: "q"))
         appMenu.items.forEach { $0.target = self }
 
+        let windowMenuItem = NSMenuItem(title: "Window", action: nil, keyEquivalent: "")
+        let windowMenu = NSMenu(title: "Window")
+        alwaysOnTopMenuItem.target = self
+        alwaysOnTopMenuItem.keyEquivalentModifierMask = [.control, .shift, .command]
+        windowMenu.addItem(alwaysOnTopMenuItem)
+        windowMenuItem.submenu = windowMenu
+        mainMenu.addItem(windowMenuItem)
+        NSApp.windowsMenu = windowMenu
         NSApp.mainMenu = mainMenu
+    }
+
+    @objc private func toggleAlwaysOnTop() {
+        let preferences = UserDefaults.standard
+        preferences.set(!preferences.bool(forKey: "alwaysOnTop"), forKey: "alwaysOnTop")
+        applyAlwaysOnTop()
+    }
+
+    private func applyAlwaysOnTop() {
+        let enabled = UserDefaults.standard.bool(forKey: "alwaysOnTop")
+        window.level = enabled ? .floating : .normal
+        alwaysOnTopMenuItem.state = enabled ? .on : .off
     }
 
     func menuWillOpen(_ menu: NSMenu) {
