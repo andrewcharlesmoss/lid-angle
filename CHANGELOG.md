@@ -4,7 +4,7 @@
 
 ### Added
 
-- Keep Lid Angle above other apps with **Window → Always on Top** or Control–Shift–Command–Y.
+- Keep Lid Angle above other apps with **Window → Always on Top** or Option–Shift–Command–T.
 
 ## v1.0.9 — 2026-11-29
 

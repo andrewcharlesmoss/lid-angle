@@ -5,7 +5,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private var window: NSWindow!
     private var controller: LidAngleViewController!
     private var menuBarDisplayMenuItem: NSMenuItem!
-    private let alwaysOnTopMenuItem = NSMenuItem(title: "Always on Top", action: #selector(toggleAlwaysOnTop), keyEquivalent: "y")
+    private let alwaysOnTopMenuItem = NSMenuItem(title: "Always on Top", action: #selector(toggleAlwaysOnTop), keyEquivalent: "t")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
@@ -76,7 +76,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         let windowMenuItem = NSMenuItem(title: "Window", action: nil, keyEquivalent: "")
         let windowMenu = NSMenu(title: "Window")
         alwaysOnTopMenuItem.target = self
-        alwaysOnTopMenuItem.keyEquivalentModifierMask = [.control, .shift, .command]
+        alwaysOnTopMenuItem.keyEquivalentModifierMask = [.option, .shift, .command]
         windowMenu.addItem(alwaysOnTopMenuItem)
         windowMenuItem.submenu = windowMenu
         mainMenu.addItem(windowMenuItem)
