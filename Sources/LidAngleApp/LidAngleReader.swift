@@ -18,70 +18,42 @@ enum LidAngleReadError: Error {
     }
 }
 
-final class LidAngleReader {
-    private var device: IOHIDDevice?
-    private var isOpen = false
+protocol LidAngleDevice: AnyObject {
+    func readReport() -> [UInt8]?
+    func close()
+}
 
-    deinit {
-        close()
-    }
+private final class HIDLidAngleDevice: LidAngleDevice {
+    private let device: IOHIDDevice
+    private var isOpen = true
 
-    func readAngle() -> Result<Int, LidAngleReadError> {
-        do {
-            let device = try openedDevice()
-            var report = [UInt8](repeating: 0, count: 8)
-            var length = report.count
+    init(device: IOHIDDevice) { self.device = device }
 
-            let result = IOHIDDeviceGetReport(
-                device,
-                kIOHIDReportTypeFeature,
-                CFIndex(1),
-                &report,
-                &length
-            )
-
-            guard result == kIOReturnSuccess, length >= 3 else {
-                return .failure(.readFailed)
-            }
-
-            let low = Int(report[1])
-            let high = Int(report[2]) << 8
-            return .success(high | low)
-        } catch let error as LidAngleReadError {
-            return .failure(error)
-        } catch {
-            return .failure(.readFailed)
-        }
+    func readReport() -> [UInt8]? {
+        var report = [UInt8](repeating: 0, count: 8)
+        var length = report.count
+        let result = IOHIDDeviceGetReport(device, kIOHIDReportTypeFeature, CFIndex(1), &report, &length)
+        guard result == kIOReturnSuccess, length >= 3, length <= report.count else { return nil }
+        return Array(report.prefix(length))
     }
 
     func close() {
-        if let device, isOpen {
-            IOHIDDeviceClose(device, IOOptionBits(kIOHIDOptionsTypeNone))
-        }
-        device = nil
+        guard isOpen else { return }
         isOpen = false
+        IOHIDDeviceClose(device, IOOptionBits(kIOHIDOptionsTypeNone))
     }
 
-    private func openedDevice() throws -> IOHIDDevice {
-        if let device, isOpen {
-            return device
-        }
+    deinit { close() }
 
-        guard let foundDevice = findSensor() else {
-            throw LidAngleReadError.noSensor
-        }
-
-        let result = IOHIDDeviceOpen(foundDevice, IOOptionBits(kIOHIDOptionsTypeNone))
-        guard result == kIOReturnSuccess else {
+    static func openSensor() throws -> any LidAngleDevice {
+        guard let device = findSensor() else { throw LidAngleReadError.noSensor }
+        guard IOHIDDeviceOpen(device, IOOptionBits(kIOHIDOptionsTypeNone)) == kIOReturnSuccess else {
             throw LidAngleReadError.openFailed
         }
-
-        device = foundDevice
-        isOpen = true
-        return foundDevice
+        return HIDLidAngleDevice(device: device)
     }
 
-    private func findSensor() -> IOHIDDevice? {
+    private static func findSensor() -> IOHIDDevice? {
         let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
 
         let matching: [String: Any] = [
@@ -125,5 +97,55 @@ final class LidAngleReader {
         }
 
         return nil
+    }
+}
+
+final class LidAngleReader {
+    private var device: (any LidAngleDevice)?
+    private let acquire: () throws -> any LidAngleDevice
+    private let now: () -> TimeInterval
+    private let retryDelays: [TimeInterval] = [0.25, 0.5, 1, 2, 5]
+    private var failures = 0
+    private var retryAt: TimeInterval = 0
+    private var lastError: LidAngleReadError = .noSensor
+
+    init(
+        acquire: @escaping () throws -> any LidAngleDevice = HIDLidAngleDevice.openSensor,
+        now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+    ) {
+        self.acquire = acquire
+        self.now = now
+    }
+
+    deinit { close() }
+
+    func readAngle() -> Result<Int, LidAngleReadError> {
+        guard device != nil || now() >= retryAt else { return .failure(lastError) }
+        do {
+            if device == nil { device = try acquire() }
+            guard let report = device?.readReport(), report.count >= 3 else {
+                throw LidAngleReadError.readFailed
+            }
+            failures = 0
+            retryAt = 0
+            return .success(Int(report[1]) | (Int(report[2]) << 8))
+        } catch {
+            close()
+            lastError = (error as? LidAngleReadError) ?? .readFailed
+            retryAt = now() + retryDelays[min(failures, retryDelays.count - 1)]
+            failures = min(failures + 1, retryDelays.count - 1)
+            return .failure(lastError)
+        }
+    }
+
+    func close() {
+        device?.close()
+        device = nil
+    }
+
+    func resetRecovery() {
+        close()
+        failures = 0
+        retryAt = 0
     }
 }

@@ -6,6 +6,11 @@
 
 - Keep Lid Angle above other apps with **Window → Always on Top** or Option–Shift–Command–T.
 
+### Fixed
+
+- Recover from unavailable lid sensors with bounded retries, release sensor access
+  during sleep and avoid a false creak when readings resume.
+
 ## v1.0.9 — 2026-11-29
 
 ### Changed

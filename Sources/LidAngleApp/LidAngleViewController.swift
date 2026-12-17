@@ -1,7 +1,7 @@
 import AppKit
 
 final class LidAngleViewController: NSViewController {
-    private let reader = LidAngleReader()
+    private let reader: LidAngleReader
     private let content = LidAngleView(frame: .zero)
     private var readout = LidAngleReadout.searching {
         didSet {
@@ -12,11 +12,22 @@ final class LidAngleViewController: NSViewController {
     }
     private(set) var statusItem: NSStatusItem?
     private var creakSound: NSSound?
-    private var timer: Timer?
+    private let pollingResources = SensorPollingResources(notifications: NSWorkspace.shared.notificationCenter)
+    private var polling = SensorPollingLifecycle()
+    private var observationGeneration = 0
     private var angleStabiliser = AngleStabiliser()
-    private var lastSensorAngle: Int? { angleStabiliser.value }
-    private var lastCreakAngle: Int?
+    var lastSensorAngle: Int? { angleStabiliser.value }
+    private(set) var lastCreakAngle: Int?
     private var lastCreakTime: TimeInterval = 0
+
+    init(reader: LidAngleReader = LidAngleReader()) {
+        self.reader = reader
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("Lid Angle uses a programmatic interface.")
+    }
 
     override func loadView() {
         view = content
@@ -41,20 +52,68 @@ final class LidAngleViewController: NSViewController {
     }
 
     func start() {
-        update()
-        timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: 0.15, repeats: true) { [weak self] _ in
+        guard polling.start() else { return }
+        reader.resetRecovery()
+        observationGeneration += 1
+        let observation = observationGeneration
+        let notifications = pollingResources.notifications
+        pollingResources.observers = [
+            notifications.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in
+                    guard let self, self.observationGeneration == observation else { return }
+                    self.sleep()
+                }
+            },
+            notifications.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in
+                    guard let self, self.observationGeneration == observation else { return }
+                    self.wake()
+                }
+            }
+        ]
+        schedulePolling()
+    }
+
+    private func schedulePolling() {
+        pollingResources.timer?.invalidate()
+        let generation = polling.generation
+        update(generation: generation)
+        pollingResources.timer = Timer.scheduledTimer(withTimeInterval: 0.15, repeats: true) { [weak self] _ in
             Task { @MainActor in
-                self?.update()
+                self?.update(generation: generation)
             }
         }
     }
 
     func stop() {
-        timer?.invalidate()
-        timer = nil
+        polling.stop()
+        observationGeneration += 1
+        pollingResources.cancel()
         reader.close()
+        resetReading()
         removeStatusItem()
+    }
+
+    func sleep() {
+        guard polling.sleep() else { return }
+        pollingResources.timer?.invalidate()
+        pollingResources.timer = nil
+        reader.close()
+        resetReading()
+        readout = .unavailable("Waiting for the Mac to wake.")
+    }
+
+    func wake() {
+        guard polling.wake() else { return }
+        reader.resetRecovery()
+        schedulePolling()
+    }
+
+    private func resetReading() {
+        angleStabiliser.reset()
+        lastCreakAngle = nil
+        lastCreakTime = 0
+        creakSound?.stop()
     }
 
     var isMenuBarDisplayEnabled: Bool {
@@ -88,7 +147,8 @@ final class LidAngleViewController: NSViewController {
         }
     }
 
-    private func update() {
+    func update(generation: Int) {
+        guard polling.accepts(generation) else { return }
         displayReading(reader.readAngle())
     }
 
@@ -96,7 +156,7 @@ final class LidAngleViewController: NSViewController {
         switch reading {
         case .success(let angle):
             if angle == 1 {
-                angleStabiliser.reset()
+                resetReading()
                 content.visualiser.angle = 0
                 readout = .docked
                 return
@@ -109,7 +169,7 @@ final class LidAngleViewController: NSViewController {
             updateDisplayedAngle()
 
         case .failure(let error):
-            angleStabiliser.reset()
+            resetReading()
             content.visualiser.angle = 105
             readout = .unavailable(error.userMessage)
         }
@@ -213,4 +273,21 @@ final class LidAngleViewController: NSViewController {
     @objc private func quitFromMenuBar() {
         NSApp.terminate(nil)
     }
+}
+
+private final class SensorPollingResources {
+    let notifications: NotificationCenter
+    var timer: Timer?
+    var observers: [NSObjectProtocol] = []
+
+    init(notifications: NotificationCenter) { self.notifications = notifications }
+
+    func cancel() {
+        timer?.invalidate()
+        timer = nil
+        for observer in observers { notifications.removeObserver(observer) }
+        observers.removeAll()
+    }
+
+    deinit { cancel() }
 }
